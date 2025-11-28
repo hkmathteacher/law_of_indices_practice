@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>HKDSE 指數定律操練神器 v4.1</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+        }
+    </script>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+HK:wght@400;500;700&family=Roboto+Mono:wght@500&display=swap');
+        
+        body {
+            font-family: 'Noto Sans HK', sans-serif;
+            touch-action: manipulation;
+            overscroll-behavior: none;
+        }
+
+        /* DSE Math Style Typography */
+        .math-var {
+            font-family: 'Times New Roman', serif;
+            font-style: italic;
+        }
+        .math-num {
+            font-family: 'Times New Roman', serif;
+            font-style: normal;
+        }
+        
+        /* Custom Scrollbar */
+        .math-scroll::-webkit-scrollbar { height: 4px; }
+        .math-scroll::-webkit-scrollbar-track { background: transparent; }
+        .math-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+
+        button {
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* --- FRACTION STYLING --- */
+        .fraction { 
+            display: inline-flex; 
+            flex-direction: column; 
+            align-items: center; 
+            vertical-align: middle; 
+            margin: 0 0.4em;
+            font-size: 1.2em; 
+        }
+        .fraction > span { 
+            display: block; 
+            width: 100%;
+            text-align: center;
+            line-height: 1.2; 
+        }
+        .fraction span.numerator { 
+            border-bottom: 2px solid currentColor; 
+            padding-bottom: 8px; 
+            margin-bottom: 1px;
+        }
+        .fraction span.denominator { 
+            padding-top: 8px; 
+            border-top: 0px; 
+        }
+        
+        .superscript { 
+            position: relative; 
+            font-size: 0.7em; 
+            line-height: 0; 
+            vertical-align: super; 
+            margin-left: 0.05em; 
+        }
+
+        /* Animation */
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .step-animate { animation: slideIn 0.3s ease-out; }
+        
+        .fade-in { animation: fadeIn 0.3s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    </style>
+</head>
+<body class="bg-gray-100 dark:bg-gray-900 transition-colors duration-300">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef, useMemo } = React;
+
+        // --- Localization ---
+        const Translations = {
+            zh: {
+                appTitle: "指數定律操練",
+                testTitle: "DSE 模擬測考",
+                modes: {
+                    p1: "練習 I: 基礎化簡",
+                    p1_desc: "雙變數分數化簡 (一步)",
+                    p2: "練習 II: 負指數",
+                    p2_desc: "負指數移動與化簡 (兩步)",
+                    p3: "練習 III: 括號拆解",
+                    p3_desc: "拆括號、移動、化簡 (三步)",
+                    dse: "測考: DSE 模擬",
+                    dse_desc: "完整混合題型 (計分)"
+                },
+                instructions: {
+                    p1: "請直接化簡並以正指數表示",
+                    p2_s1: "步驟 1: 將負指數搬位變正指數",
+                    p2_s2: "步驟 2: 化簡合併",
+                    p3_s1: "步驟 1: 拆括號 (分子/分母)",
+                    p3_s2: "步驟 2: 負指數搬位 (變正指數)",
+                    p3_s3: "步驟 3: 上下約簡 (最終答案)",
+                    dse: "請輸入最終簡化答案",
+                    default: "請化簡"
+                },
+                feedback: {
+                    wrong: "回答錯誤，正確答案是：",
+                    formatErr: "格式錯誤 (括號是否對稱?)",
+                    formatIssue: "數值正確，但請確保符合步驟要求",
+                    correct: "做得好",
+                    points: "+1 分"
+                },
+                ui: {
+                    next: "下一步",
+                    submit: "提交",
+                    nextQ: "下一題",
+                    check: "檢查",
+                    score: "分數",
+                    q: "題",
+                    loginTitle: "考生登錄",
+                    loginDesc: "請輸入姓名並選擇題數以開始",
+                    namePlaceholder: "例如: 陳大文",
+                    questionCount: "題目數量",
+                    startTest: "開始測考",
+                    certificate: "測考成績單",
+                    candidate: "考生姓名",
+                    correctCount: "答對題數",
+                    accuracy: "準確率",
+                    home: "返回主頁"
+                }
+            },
+            en: {
+                appTitle: "Index Laws Trainer",
+                testTitle: "DSE Mock Test",
+                modes: {
+                    p1: "Practice I: Basic",
+                    p1_desc: "2-Var Fraction Simplify (1 Step)",
+                    p2: "Practice II: Negative Indices",
+                    p2_desc: "Move Negative & Simplify (2 Steps)",
+                    p3: "Practice III: Brackets",
+                    p3_desc: "Expand, Move, Simplify (3 Steps)",
+                    dse: "Test: DSE Mock",
+                    dse_desc: "Full Mixed Types (Scored)"
+                },
+                instructions: {
+                    p1: "Simplify directly with positive indices",
+                    p2_s1: "Step 1: Move negative indices to become positive",
+                    p2_s2: "Step 2: Simplify and merge",
+                    p3_s1: "Step 1: Expand brackets",
+                    p3_s2: "Step 2: Move negative indices",
+                    p3_s3: "Step 3: Simplify (Final Answer)",
+                    dse: "Enter final simplified answer",
+                    default: "Simplify"
+                },
+                feedback: {
+                    wrong: "Incorrect. The correct answer is:",
+                    formatErr: "Format Error (Unbalanced brackets?)",
+                    formatIssue: "Value correct, but check format requirements",
+                    correct: "Good Job",
+                    points: "+1 Point"
+                },
+                ui: {
+                    next: "Next",
+                    submit: "Submit",
+                    nextQ: "Next Question",
+                    check: "Check",
+                    score: "Score",
+                    q: "Q",
+                    loginTitle: "Candidate Login",
+                    loginDesc: "Enter name & select question count",
+                    namePlaceholder: "e.g. Chan Tai Man",
+                    questionCount: "NO. OF QUESTIONS",
+                    startTest: "Start Test",
+                    certificate: "Test Certificate",
+                    candidate: "CANDIDATE",
+                    correctCount: "CORRECT",
+                    accuracy: "ACCURACY",
+                    home: "Back Home"
+                }
+            }
+        };
+
+        // --- Icons ---
+        const Icons = {
+            Delete: () => <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"></path><line x1="18" y1="9" x2="12" y2="15"></line><line x1="12" y1="9" x2="18" y2="15"></line></svg>,
+            RotateCcw: () => <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>,
+            CheckCircle: () => <svg xmlns="http://www.w3.org/2000/svg" width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>,
+            Award: () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="7"></circle><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"></polyline></svg>,
+            ArrowRight: () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>,
+            BookOpen: () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>,
+            Target: () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg>,
+            AlertTriangle: () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>,
+            User: () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>,
+            Trophy: () => <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path><path d="M4 22h16"></path><path d="M10 14.66V17"></path><path d="M14 14.66V17"></path><path d="M12 22v-3"></path><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2z"></path></svg>,
+            Globe: () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>,
+            Moon: () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>,
+            Sun: () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+        };
+
+        // --- Utils ---
+        const rand = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+        const randNonZero = (min, max) => {
+            let r = 0;
+            while(r === 0) r = rand(min, max);
+            return r;
+        };
+
+        const evaluateMath = (expr) => {
+            try {
+                let cleanExpr = expr.toLowerCase().replace(/\s/g, '');
+                cleanExpr = cleanExpr.replace(/(\d)([a-z\(])/g, '$1*$2');
+                cleanExpr = cleanExpr.replace(/([a-z\)])(\d)/g, '$1*$2');
+                cleanExpr = cleanExpr.replace(/([a-z\)])([a-z\(])/g, '$1*$2');
+                cleanExpr = cleanExpr.replace(/\^/g, '**');
+
+                const x = 3.14159; 
+                const y = 2.71828;
+                
+                if (/[^0-9xy\+\-\*\/\(\)\.]/.test(cleanExpr)) return NaN;
+                return Function('x', 'y', `return ${cleanExpr}`)(x, y);
+            } catch (e) {
+                return NaN;
+            }
+        };
+
+        const formatTerm = (base, pow) => {
+            if (pow === 0) return '';
+            if (pow === 1) return base;
+            return `${base}^{${pow}}`;
+        };
+
+        const buildAnswerLatex = (netX, netY) => {
+            let numStr = "";
+            let denStr = "";
+            
+            if (netX > 0) numStr += formatTerm('x', netX);
+            else if (netX < 0) denStr += formatTerm('x', -netX);
+            if (netY > 0) numStr += formatTerm('y', netY);
+            else if (netY < 0) denStr += formatTerm('y', -netY);
+            
+            if (numStr === "") numStr = "1";
+            if (denStr === "") return numStr;
+            
+            return `\\frac{${numStr}}{${denStr}}`;
+        };
+        
+        const Modes = {
+            PRACTICE_1: { id: 'p1' },
+            PRACTICE_2: { id: 'p2' },
+            PRACTICE_3: { id: 'p3' },
+            TEST_DSE:   { id: 'dse' }
+        };
+
+        const generateProblem = (mode, lang) => {
+            const vars = ['x', 'y'];
+            const t = Translations[lang].instructions;
+            
+            if (mode === Modes.PRACTICE_1.id) {
+                const m = rand(3, 12);
+                const n = rand(3, 12);
+                const p = rand(1, 8);
+                const q = rand(1, 8);
+                
+                const num = `${formatTerm(vars[0], m)}${formatTerm(vars[1], n)}`;
+                const den = `${formatTerm(vars[0], p)}${formatTerm(vars[1], q)}`;
+                const qLatex = `\\frac{${num}}{${den}}`;
+                const evalStr = `(${vars[0]}^${m} * ${vars[1]}^${n}) / (${vars[0]}^${p} * ${vars[1]}^${q})`;
+                const ansLatex = buildAnswerLatex(m - p, n - q);
+
+                return {
+                    latex: qLatex, evalStr, answerLatex: ansLatex,
+                    steps: [
+                        { instruction: t.p1, check: (input) => !input.includes('-') && !/\^[-\d]*\-/.test(input) }
+                    ]
+                };
+            }
+            
+            if (mode === Modes.PRACTICE_2.id) {
+                const a = randNonZero(-9, 9);
+                const b = randNonZero(-9, 9);
+                const c = randNonZero(-9, 9);
+                const d = randNonZero(-9, 9);
+                
+                const num = `${formatTerm(vars[0], a)}${formatTerm(vars[1], b)}`;
+                const den = `${formatTerm(vars[0], c)}${formatTerm(vars[1], d)}`;
+                
+                const qLatex = `\\frac{${num}}{${den}}`;
+                const evalStr = `(${vars[0]}^${a} * ${vars[1]}^${b}) / (${vars[0]}^${c} * ${vars[1]}^${d})`;
+                const ansLatex = buildAnswerLatex(a - c, b - d);
+
+                return {
+                    latex: qLatex, evalStr, answerLatex: ansLatex,
+                    steps: [
+                        { 
+                            instruction: t.p2_s1, 
+                            check: (input) => !input.includes('-') && !/\^[-\d]*\-/.test(input) 
+                        },
+                        { 
+                            instruction: t.p2_s2, 
+                            check: (input) => !input.includes('-') && !/\^[-\d]*\-/.test(input) 
+                        }
+                    ]
+                };
+            }
+
+            if (mode === Modes.PRACTICE_3.id || mode === Modes.TEST_DSE.id) {
+                const struct = rand(0, 2);
+                const a = randNonZero(-5, 5);
+                const b = randNonZero(-5, 5);
+                const c = randNonZero(-5, 5);
+                const d = randNonZero(-5, 5);
+                const n = randNonZero(-3, 3);
+                const m = randNonZero(-3, 3);
+
+                let qLatex = "";
+                let evalStr = "";
+                let netX = 0;
+                let netY = 0;
+
+                if (struct === 0) {
+                    qLatex = `\\frac{(${formatTerm(vars[0], a)}${formatTerm(vars[1], b)})^{${n}}}{${formatTerm(vars[0], c)}${formatTerm(vars[1], d)}}`;
+                    evalStr = `((${vars[0]}^${a} * ${vars[1]}^${b})**${n}) / (${vars[0]}^${c} * ${vars[1]}^${d})`;
+                    netX = (a * n) - c;
+                    netY = (b * n) - d;
+                } else if (struct === 1) {
+                    qLatex = `\\frac{${formatTerm(vars[0], a)}${formatTerm(vars[1], b)}}{(${formatTerm(vars[0], c)}${formatTerm(vars[1], d)})^{${n}}}`;
+                    evalStr = `(${vars[0]}^${a} * ${vars[1]}^${b}) / ((${vars[0]}^${c} * ${vars[1]}^${d})**${n})`;
+                    netX = a - (c * n);
+                    netY = b - (d * n);
+                } else {
+                    qLatex = `\\frac{(${formatTerm(vars[0], a)}${formatTerm(vars[1], b)})^{${n}}}{(${formatTerm(vars[0], c)}${formatTerm(vars[1], d)})^{${m}}}`;
+                    evalStr = `((${vars[0]}^${a} * ${vars[1]}^${b})**${n}) / ((${vars[0]}^${c} * ${vars[1]}^${d})**${m})`;
+                    netX = (a * n) - (c * m);
+                    netY = (b * n) - (d * m);
+                }
+
+                const ansLatex = buildAnswerLatex(netX, netY);
+
+                if (mode === Modes.TEST_DSE.id) {
+                    return { latex: qLatex, evalStr, answerLatex: ansLatex, steps: [] };
+                }
+
+                return {
+                    latex: qLatex, evalStr, answerLatex: ansLatex,
+                    steps: [
+                        { instruction: t.p3_s1, check: (input) => !input.includes('(') },
+                        { instruction: t.p3_s2, check: (input) => !input.includes('-') && !/\^[-\d]*\-/.test(input) },
+                        { instruction: t.p3_s3, check: (input) => !input.includes('-') && !/\^[-\d]*\-/.test(input) }
+                    ]
+                };
+            }
+        };
+
+        const LiveMathRender = ({ input }) => {
+            const isEmpty = !input;
+            
+            const formatMathText = (str) => {
+                if (!str) return null;
+                return str.split(/([a-z]+)/).map((part, i) => {
+                    if (!part) return null;
+                    if (/[a-z]/.test(part)) return <span key={i} className="math-var">{part}</span>;
+                    return <span key={i} className="math-num">{part}</span>;
+                });
+            };
+
+            const renderSimple = (str) => {
+                if (!str) return <span className="opacity-0">A</span>;
+                const protectedStr = str.replace(/\^-/g, '^__NEG__');
+                const chunks = protectedStr.split(/([\+\-\*\/])/);
+
+                return (
+                    <span className="text-xl">
+                        {chunks.map((chunk, i) => {
+                            if (['+','-','*'].includes(chunk)) return <span key={i} className="mx-1 math-num">{chunk === '*' ? '×' : chunk}</span>;
+                            if (chunk === '/') return <span key={i} className="mx-1">/</span>;
+                            
+                            const restoredChunk = chunk.replace(/\^__NEG__/g, '^-');
+                            const parts = restoredChunk.split('^');
+                            
+                            if (parts.length === 1) return <span key={i}>{formatMathText(restoredChunk)}</span>;
+                            
+                            const elements = [];
+                            elements.push(<span key={`base-${i}`}>{formatMathText(parts[0])}</span>);
+                            
+                            for (let j = 1; j < parts.length; j++) {
+                                const current = parts[j];
+                                const expMatch = current.match(/^(\([^\)]+\)|-?\d+|[a-z]|-)(.*)$/);
+                                if (expMatch) {
+                                    const exp = expMatch[1].replace(/[\(\)]/g, ''); 
+                                    const rest = expMatch[2];
+                                    elements.push(<sup key={`exp-${i}-${j}`} className="superscript">{formatMathText(exp)}</sup>);
+                                    if (rest) elements.push(<span key={`rest-${i}-${j}`}>{formatMathText(rest)}</span>);
+                                } else {
+                                    elements.push(<sup key={`exp-${i}-${j}`} className="superscript">{current}</sup>);
+                                }
+                            }
+                            return <span key={i}>{elements}</span>;
+                        })}
+                    </span>
+                );
+            };
+
+            if (isEmpty) return <div className="h-8"></div>;
+
+            if (input.includes('/')) {
+                const parts = input.split('/');
+                const num = parts[0];
+                const den = parts.slice(1).join('/'); 
+                return (
+                    <div className="fraction text-xl">
+                        <span className="numerator px-2">{renderSimple(num)}</span>
+                        <span className="denominator px-2">{renderSimple(den)}</span>
+                    </div>
+                );
+            }
+            return <div className="text-xl">{renderSimple(input)}</div>;
+        };
+
+        const Keypad = ({ onKey, onDelete, onClear, onEnter, buttonLabel }) => {
+            const baseBtn = "h-10 sm:h-12 rounded-lg shadow-[0_2px_0_0_rgba(0,0,0,0.1)] active:shadow-none active:translate-y-[2px] border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 text-base sm:text-lg font-medium flex items-center justify-center select-none transition-all";
+            const whiteBtn = `${baseBtn} bg-white text-gray-700 active:bg-gray-50 dark:active:bg-gray-700`;
+            const blueBtn = `${baseBtn} bg-blue-600 text-white border-blue-700 active:bg-blue-700 dark:bg-blue-600 dark:border-blue-500 shadow-blue-200 dark:shadow-none font-bold`;
+            const varBtn = `${baseBtn} bg-indigo-50 text-indigo-700 border-indigo-100 dark:bg-indigo-900/30 dark:text-indigo-300 dark:border-indigo-800 font-serif italic text-lg sm:text-xl`;
+            
+            return (
+                <div className="grid grid-cols-5 gap-1.5 p-2 bg-gray-100 dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700 pb-6 sm:pb-3">
+                    <button className={varBtn} onClick={() => onKey('x')}>x</button>
+                    <button className={varBtn} onClick={() => onKey('y')}>y</button>
+                    <button className={whiteBtn} onClick={() => onKey('^')}>^□</button>
+                    <button className={whiteBtn} onClick={() => onKey('/')}><span className="flex flex-col text-[10px] leading-none items-center"><span>□</span><span className="w-3 border-t border-current my-[1px]"></span><span>□</span></span></button>
+                    <button className={`${baseBtn} bg-red-50 text-red-500 border-red-100 dark:bg-red-900/20 dark:text-red-400 dark:border-red-900`} onClick={onDelete}><Icons.Delete/></button>
+
+                    <button className={whiteBtn} onClick={() => onKey('7')}>7</button>
+                    <button className={whiteBtn} onClick={() => onKey('8')}>8</button>
+                    <button className={whiteBtn} onClick={() => onKey('9')}>9</button>
+                    <button className={whiteBtn} onClick={() => onKey('+')}>+</button>
+                    <button className={`${baseBtn} bg-orange-50 text-orange-600 border-orange-100 dark:bg-orange-900/20 dark:text-orange-400 dark:border-orange-900`} onClick={onClear}><Icons.RotateCcw/></button>
+
+                    <button className={whiteBtn} onClick={() => onKey('4')}>4</button>
+                    <button className={whiteBtn} onClick={() => onKey('5')}>5</button>
+                    <button className={whiteBtn} onClick={() => onKey('6')}>6</button>
+                    <button className={whiteBtn} onClick={() => onKey('-')}>-</button>
+                    <button className={whiteBtn} onClick={() => onKey('*')}>×</button>
+
+                    <button className={whiteBtn} onClick={() => onKey('1')}>1</button>
+                    <button className={whiteBtn} onClick={() => onKey('2')}>2</button>
+                    <button className={whiteBtn} onClick={() => onKey('3')}>3</button>
+                    <button className={whiteBtn} onClick={() => onKey('0')}>0</button>
+                    <button className={`${blueBtn}`} onClick={onEnter}>{buttonLabel}</button>
+                </div>
+            );
+        };
+
+        const NameModal = ({ onConfirm, lang }) => {
+            const [name, setName] = useState("");
+            const [count, setCount] = useState(10);
+            const t = Translations[lang].ui;
+
+            return (
+                <div className="absolute inset-0 bg-black/60 z-50 flex items-center justify-center p-4 backdrop-blur-sm animate-in fade-in">
+                    <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl p-6 w-full max-w-sm transition-colors">
+                        <h2 className="text-xl font-bold text-gray-800 dark:text-white mb-2 flex items-center gap-2">
+                            <Icons.User /> {t.loginTitle}
+                        </h2>
+                        <p className="text-gray-500 dark:text-gray-400 text-sm mb-4">{t.loginDesc}</p>
+                        <input 
+                            type="text" 
+                            value={name}
+                            onChange={(e) => setName(e.target.value)}
+                            placeholder={t.namePlaceholder}
+                            className="w-full border-2 border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-xl p-3 text-lg mb-4 focus:border-blue-500 focus:outline-none transition-colors"
+                            autoFocus
+                        />
+                        
+                        <div className="mb-6">
+                            <p className="text-xs text-gray-400 font-bold uppercase mb-2">{t.questionCount}</p>
+                            <div className="flex gap-2">
+                                {[10, 15, 20].map(n => (
+                                    <button
+                                        key={n}
+                                        onClick={() => setCount(n)}
+                                        className={`flex-1 py-2 rounded-lg font-medium text-sm transition-all ${count === n ? 'bg-blue-100 text-blue-700 border-2 border-blue-500 dark:bg-blue-900 dark:text-blue-200 dark:border-blue-400' : 'bg-gray-50 text-gray-600 border-2 border-transparent hover:bg-gray-100 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600'}`}
+                                    >
+                                        {n}{t.q}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        <button 
+                            disabled={!name.trim()}
+                            onClick={() => onConfirm(name, count)}
+                            className="w-full bg-blue-600 text-white py-3 rounded-xl font-bold text-lg disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 transition-all shadow-lg shadow-blue-200 dark:shadow-none"
+                        >
+                            {t.startTest}
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        const Certificate = ({ name, correct, total, onRestart, lang }) => {
+            const percentage = Math.round((correct / total) * 100);
+            const t = Translations[lang].ui;
+            
+            return (
+                <div className="absolute inset-0 bg-white dark:bg-gray-900 z-50 flex flex-col items-center justify-center p-6 text-center animate-in fade-in transition-colors">
+                    <div className="mb-6 text-yellow-500 animate-bounce">
+                        <Icons.Trophy />
+                    </div>
+                    <h1 className="text-3xl font-bold text-gray-800 dark:text-white mb-2">{t.certificate}</h1>
+                    <div className="w-full max-w-xs bg-slate-50 dark:bg-slate-800 border-4 border-double border-slate-200 dark:border-slate-600 p-8 rounded-xl my-6 shadow-sm">
+                        <p className="text-xs font-bold text-slate-400 uppercase mb-1">{t.candidate}</p>
+                        <p className="text-2xl font-bold text-blue-700 dark:text-blue-400 mb-6 font-serif">{name}</p>
+                        
+                        <div className="grid grid-cols-2 gap-4 border-t border-slate-200 dark:border-slate-700 pt-4">
+                            <div>
+                                <p className="text-xs font-bold text-slate-400 uppercase">{t.correctCount}</p>
+                                <p className="text-3xl font-black text-green-600 dark:text-green-400 mt-1">{correct}<span className="text-sm text-gray-400 font-medium">/{total}</span></p>
+                            </div>
+                            <div>
+                                <p className="text-xs font-bold text-slate-400 uppercase">{t.accuracy}</p>
+                                <p className="text-3xl font-black text-slate-700 dark:text-slate-200 mt-1">{percentage}%</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <button 
+                        onClick={onRestart}
+                        className="bg-blue-600 text-white px-8 py-3 rounded-full font-bold shadow-lg hover:bg-blue-700 active:scale-95 transition-transform flex items-center gap-2"
+                    >
+                        <Icons.RotateCcw className="w-4 h-4"/> {t.home}
+                    </button>
+                </div>
+            );
+        };
+
+        const App = () => {
+            const [lang, setLang] = useState('zh');
+            const [darkMode, setDarkMode] = useState(false);
+            const [mode, setMode] = useState(Modes.PRACTICE_1.id);
+            const [problem, setProblem] = useState(null);
+            const [input, setInput] = useState("");
+            const [stepIndex, setStepIndex] = useState(0); 
+            const [history, setHistory] = useState([]);
+            const [status, setStatus] = useState("idle"); 
+            const [score, setScore] = useState(0);
+            const [streak, setStreak] = useState(0);
+            const [showMenu, setShowMenu] = useState(false);
+            
+            // Test Mode States
+            const [studentName, setStudentName] = useState("");
+            const [isNameModalOpen, setIsNameModalOpen] = useState(false);
+            const [testConfig, setTestConfig] = useState({ total: 10, current: 0, correct: 0 });
+            const [showCertificate, setShowCertificate] = useState(false);
+
+            const t = Translations[lang];
+
+            useEffect(() => {
+                if (darkMode) {
+                    document.documentElement.classList.add('dark');
+                } else {
+                    document.documentElement.classList.remove('dark');
+                }
+            }, [darkMode]);
+
+            useEffect(() => {
+                if (!isNameModalOpen && !showCertificate) startNewProblem(false); // false = don't reset streak
+            }, [mode]);
+
+            const handleModeChange = (newMode) => {
+                setShowMenu(false);
+                setShowCertificate(false);
+                if (newMode === Modes.TEST_DSE.id) {
+                    setIsNameModalOpen(true);
+                } else {
+                    setMode(newMode);
+                    setStudentName("");
+                    setStreak(0); // Reset streak on mode change
+                }
+            };
+
+            const handleNameConfirm = (name, count) => {
+                setStudentName(name);
+                setTestConfig({ total: count, current: 0, correct: 0 });
+                setMode(Modes.TEST_DSE.id);
+                setScore(0);
+                setStreak(0);
+                setIsNameModalOpen(false);
+                setShowCertificate(false);
+                startNewProblem(true); // Reset logic for test
+            };
+
+            const handleRestart = () => {
+                setMode(Modes.PRACTICE_1.id);
+                setShowCertificate(false);
+                setStudentName("");
+                setStreak(0);
+            };
+
+            const startNewProblem = (resetStreak = false) => {
+                setProblem(generateProblem(mode, lang));
+                setInput("");
+                setStepIndex(0);
+                setHistory([]);
+                setStatus("idle");
+                // IMPORTANT: In Practice mode, we DON'T reset streak on new problem unless explicit
+                if (resetStreak && mode !== Modes.TEST_DSE.id) setStreak(0);
+            };
+
+            const handleKey = (k) => {
+                if (status === 'correct' || status === 'wrong_answer_mode') return; 
+                setInput(prev => prev + k);
+                setStatus("idle");
+            };
+            
+            const handleNextQuestion = () => {
+                const newCurrent = testConfig.current + 1;
+                
+                if (newCurrent >= testConfig.total) {
+                    setShowCertificate(true);
+                } else {
+                    setTestConfig(prev => ({ ...prev, current: newCurrent }));
+                    startNewProblem(false);
+                }
+            };
+
+            const checkAnswer = () => {
+                if (status === 'correct' || status === 'wrong_answer_mode') {
+                    if (mode === Modes.TEST_DSE.id) {
+                        handleNextQuestion();
+                    } else {
+                        startNewProblem(false); // Maintain streak in Practice
+                    }
+                    return;
+                }
+
+                if (!input || !problem) return;
+
+                let evalInput = input;
+                if (input.includes('/')) {
+                    const parts = input.split('/');
+                    const num = parts[0];
+                    const den = parts.slice(1).join('/'); 
+                    if (num && den) evalInput = `(${num})/(${den})`;
+                }
+
+                const target = evaluateMath(problem.evalStr);
+                const actual = evaluateMath(evalInput);
+                
+                if (isNaN(actual)) { setStatus('format_err'); return; }
+                
+                const correctVal = Math.abs(target - actual) < 0.0001;
+                
+                if (!correctVal) {
+                    setStatus('wrong_answer_mode');
+                    if (mode !== Modes.TEST_DSE.id) setStreak(0); // Reset streak on WRONG answer
+                    return;
+                }
+
+                const currentStepObj = (mode === Modes.TEST_DSE.id) ? null : problem.steps[stepIndex];
+                
+                if (currentStepObj) {
+                     if (currentStepObj.check && !currentStepObj.check(input)) {
+                        setStatus('format_issue'); 
+                        return;
+                    }
+                } else {
+                     const isPos = !input.includes('-') && !/\^[-\d]*\-/.test(input);
+                     if (!isPos) {
+                         setStatus('format_issue');
+                         return;
+                     }
+                }
+
+                if (mode === Modes.TEST_DSE.id) {
+                    setStatus('correct');
+                    setScore(s => s + 1);
+                    setTestConfig(prev => ({ ...prev, correct: prev.correct + 1 }));
+                } else {
+                    setHistory(prev => [...prev, input]);
+                    setInput("");
+                    setStepIndex(prev => prev + 1);
+                    
+                    if (stepIndex + 1 >= problem.steps.length) {
+                        setStatus('correct'); 
+                        setStreak(s => s + 1);
+                    } else {
+                        setStatus('step_success');
+                        setTimeout(() => setStatus('idle'), 1000);
+                    }
+                }
+            };
+
+            const LatexDisplay = ({ tex }) => {
+                const extractBracedContent = (str) => {
+                    if (str[0] !== '{') return ['', str];
+                    let depth = 1;
+                    let i = 1;
+                    while (i < str.length && depth > 0) {
+                        if (str[i] === '{') depth++;
+                        if (str[i] === '}') depth--;
+                        i++;
+                    }
+                    return [str.substring(1, i - 1), str.substring(i)];
+                };
+
+                const processSuperscripts = (s) => {
+                    return (
+                        <span dangerouslySetInnerHTML={{
+                            __html: s
+                                .replace(/\\cdot/g, ' &times; ')
+                                .replace(/\^\{([^\}]+)\}/g, '<sup class="superscript math-num">$1</sup>')
+                                .replace(/\^([0-9\-]+)/g, '<sup class="superscript math-num">$1</sup>')
+                        }} />
+                    );
+                };
+
+                const process = (str) => {
+                    let s = str.replace(/\\cdot/g, ' × ');
+                    if (s.startsWith('\\frac')) {
+                        let cursor = 5; 
+                        if (s[cursor] === '{') {
+                            const [numRaw, rest1] = extractBracedContent(s.substring(cursor));
+                            const [denRaw, rest2] = extractBracedContent(rest1);
+                            
+                            const num = processSuperscripts(numRaw);
+                            const den = processSuperscripts(denRaw);
+                            
+                            return (
+                                <div className="fraction text-3xl font-serif math-var">
+                                    <span className="numerator px-3">{num}</span>
+                                    <span className="denominator px-3">{den}</span>
+                                </div>
+                            );
+                        }
+                    }
+                    return <span className="text-3xl font-serif math-var">{processSuperscripts(s)}</span>;
+                };
+
+                return <div className="flex justify-center items-center py-4 text-gray-800 dark:text-gray-100">{process(tex)}</div>;
+            };
+
+            const currentModeInfo = Object.values(Modes).find(m => m.id === mode);
+            const isTest = mode === Modes.TEST_DSE.id;
+            
+            // Fix instruction display to use translation
+            let instructionText = t.instructions.default;
+            if (isTest) {
+                instructionText = t.instructions.dse;
+            } else if (problem && problem.steps && problem.steps[stepIndex]) {
+               instructionText = problem.steps[stepIndex].instruction;
+            }
+
+            let btnLabel = t.ui.submit;
+            if (status === 'correct' || status === 'wrong_answer_mode') {
+                btnLabel = (mode === Modes.TEST_DSE.id) ? t.ui.nextQ : t.ui.nextQ; // Simplified
+            }
+            else if (!isTest) btnLabel = t.ui.next;
+
+            // Header Mode Name Translation
+            let modeName = t.modes[mode];
+            let modeDesc = t.modes[mode + '_desc'];
+
+            return (
+                <div className="flex flex-col h-screen max-w-lg mx-auto bg-white dark:bg-gray-900 shadow-2xl relative transition-colors duration-300">
+                    {/* Header */}
+                    <div className="bg-slate-800 dark:bg-slate-950 text-white p-3 flex justify-between items-center z-20 shadow-md">
+                        <div className="flex items-center gap-2 cursor-pointer" onClick={() => setShowMenu(!showMenu)}>
+                            <div className="p-2 bg-slate-700 dark:bg-slate-800 rounded-lg hover:bg-slate-600 transition">
+                                <Icons.BookOpen />
+                            </div>
+                            <div>
+                                <h1 className="font-bold text-sm leading-tight">{isTest ? t.testTitle : modeName}</h1>
+                                {!isTest && <p className="text-[10px] text-slate-300">{modeDesc}</p>}
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-3">
+                            <button onClick={() => setLang(l => l === 'zh' ? 'en' : 'zh')} className="p-1 hover:bg-white/10 rounded">
+                                <Icons.Globe />
+                            </button>
+                            <button onClick={() => setDarkMode(d => !d)} className="p-1 hover:bg-white/10 rounded">
+                                {darkMode ? <Icons.Sun /> : <Icons.Moon />}
+                            </button>
+                            {isTest ? (
+                                <div className="text-right ml-2 border-l border-white/20 pl-2">
+                                    <div className="flex items-center gap-2 justify-end">
+                                        <span className="text-[10px] bg-slate-700 dark:bg-slate-800 px-1.5 py-0.5 rounded text-yellow-400">{t.ui.score}: {testConfig.correct}</span>
+                                        <span className="font-mono text-sm font-bold text-slate-300">{t.ui.q}: {testConfig.current + 1}/{testConfig.total}</span>
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className="flex items-center gap-1 text-xs text-green-400 font-mono ml-2 border-l border-white/20 pl-2">
+                                    {streak} <Icons.Target/>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Mode Menu */}
+                    {showMenu && (
+                        <div className="absolute top-16 left-0 right-0 bg-white dark:bg-gray-800 shadow-xl z-30 border-b dark:border-gray-700 rounded-b-xl p-2 animate-in slide-in-from-top-2">
+                            {Object.values(Modes).map(m => (
+                                <button
+                                    key={m.id}
+                                    onClick={() => handleModeChange(m.id)}
+                                    className={`w-full text-left p-3 rounded-lg mb-1 flex items-center justify-between ${mode === m.id ? 'bg-blue-50 text-blue-700 border border-blue-100 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-800' : 'hover:bg-gray-50 text-gray-700 dark:text-gray-300 dark:hover:bg-gray-700'}`}
+                                >
+                                    <span className="font-medium text-sm">{t.modes[m.id]}</span>
+                                    {mode === m.id && <Icons.CheckCircle width={16} height={16} />}
+                                </button>
+                            ))}
+                        </div>
+                    )}
+
+                    {/* Modals */}
+                    {isNameModalOpen && <NameModal onConfirm={handleNameConfirm} lang={lang} />}
+                    {showCertificate && <Certificate name={studentName} correct={testConfig.correct} total={testConfig.total} onRestart={handleRestart} lang={lang} />}
+
+                    {/* Game Area */}
+                    <div className="flex-1 flex flex-col overflow-hidden bg-slate-50 dark:bg-slate-900 relative">
+                        {/* Question */}
+                        <div className="bg-white dark:bg-gray-800 p-4 pb-8 border-b border-gray-200 dark:border-gray-700 shadow-sm relative z-10 transition-colors">
+                            <div className="text-center">
+                                <span className="text-xs font-bold text-gray-400 tracking-widest uppercase mb-2 block">
+                                    {isTest ? t.ui.q + " " + (testConfig.current + 1) : t.modes[mode]}
+                                </span>
+                                {problem && <LatexDisplay tex={problem.latex} />}
+                            </div>
+                        </div>
+
+                        {/* Content Area */}
+                        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+                            
+                            {/* History */}
+                            {!isTest && history.map((h, i) => (
+                                <div key={i} className="flex items-center gap-3 text-gray-400 dark:text-gray-500 step-animate">
+                                    <div className="w-6 h-6 rounded-full bg-green-100 text-green-600 dark:bg-green-900 dark:text-green-400 flex items-center justify-center text-xs font-bold shrink-0">✓</div>
+                                    <div className="font-serif italic text-lg dark:text-gray-300"><LiveMathRender input={h} /></div>
+                                </div>
+                            ))}
+                            
+                            {/* Input / Message */}
+                            {status !== 'correct' && (
+                                <div className={`border p-3 rounded-lg flex gap-3 items-start step-animate transition-colors ${status === 'wrong_answer_mode' ? 'bg-red-50 border-red-200 dark:bg-red-900/20 dark:border-red-800' : 'bg-blue-50 border-blue-100 dark:bg-blue-900/20 dark:border-blue-800'}`}>
+                                    <div className={`mt-1 shrink-0 ${status === 'wrong_answer_mode' ? 'text-red-500 dark:text-red-400' : 'text-blue-500 dark:text-blue-400'}`}>
+                                        {status === 'wrong_answer_mode' ? <Icons.AlertTriangle/> : <Icons.ArrowRight/>}
+                                    </div>
+                                    <div className="w-full">
+                                        <div className={`text-xs font-bold uppercase mb-1 ${status === 'wrong_answer_mode' ? 'text-red-600 dark:text-red-300' : 'text-blue-600 dark:text-blue-300'}`}>
+                                            {status === 'wrong_answer_mode' ? t.feedback.wrong : instructionText}
+                                        </div>
+                                        
+                                        {status === 'wrong_answer_mode' ? (
+                                            <div className="py-2 animate-in fade-in">
+                                                <LatexDisplay tex={problem.answerLatex} />
+                                            </div>
+                                        ) : (
+                                            <div className="bg-white dark:bg-gray-800 border-2 border-blue-300 dark:border-blue-600 rounded-lg p-3 min-h-[60px] flex items-center justify-center relative shadow-inner text-gray-800 dark:text-gray-100">
+                                                <LiveMathRender input={input} />
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Success Overlay */}
+                        {status === 'correct' && (
+                            <div className="absolute inset-0 bg-white/95 dark:bg-gray-900/95 z-20 flex flex-col items-center justify-center animate-in fade-in zoom-in duration-300">
+                                <div className="text-green-500 mb-4 scale-125"><Icons.CheckCircle /></div>
+                                <h2 className="text-2xl font-bold text-slate-800 dark:text-white mb-2">{t.feedback.correct}</h2>
+                                <p className="text-slate-500 dark:text-slate-400 mb-8">{isTest ? t.feedback.points : ''}</p>
+                                <button onClick={isTest ? checkAnswer : () => startNewProblem(false)} className="bg-slate-800 dark:bg-blue-600 text-white px-8 py-3 rounded-full font-bold shadow-lg hover:bg-slate-700 dark:hover:bg-blue-500 active:scale-95 transition-transform flex items-center gap-2">
+                                    {t.ui.nextQ} <Icons.ArrowRight />
+                                </button>
+                            </div>
+                        )}
+                        
+                        {/* Toasts */}
+                        {status === 'format_err' && (
+                             <div className="absolute top-4 left-1/2 -translate-x-1/2 bg-gray-800 dark:bg-gray-700 text-white px-4 py-2 rounded-full text-xs shadow-lg z-50 animate-bounce">{t.feedback.formatErr}</div>
+                        )}
+                        {status === 'format_issue' && (
+                             <div className="absolute top-4 left-1/2 -translate-x-1/2 bg-yellow-500 text-white px-4 py-2 rounded-full text-xs shadow-lg z-50 animate-pulse">{t.feedback.formatIssue}</div>
+                        )}
+                    </div>
+
+                    <Keypad 
+                        onKey={handleKey} 
+                        onDelete={() => { if(status !== 'wrong_answer_mode') { setInput(s => s.slice(0, -1)); setStatus('idle'); } }}
+                        onClear={() => { if(status !== 'wrong_answer_mode') { setInput(''); setStatus('idle'); } }}
+                        onEnter={checkAnswer}
+                        buttonLabel={btnLabel}
+                    />
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
